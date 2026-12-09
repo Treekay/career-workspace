@@ -81,7 +81,7 @@ export class ApplicationService {
         throw new ImportConflict(
           'Multiple applications match this identity; resolve duplicates manually',
         );
-      const current = candidates[0];
+      let current = candidates[0];
       if (current?.deleted_at)
         throw new ImportConflict(
           'Matching application is archived; import cannot restore it',
@@ -101,6 +101,97 @@ export class ApplicationService {
           'Stored canonical identity conflicts with source ID',
         );
       const now = this.now();
+      const screeningKey = 'easyseek-screening:' + data.source + ':' + sourceId;
+      const previous = JSON.parse(repository.metadata(screeningKey) || 'null');
+      if (
+        previous &&
+        (data.markChangedAt === undefined || previous.at > data.markChangedAt)
+      )
+        return {
+          outcome: 'unchanged' as const,
+          application:
+            (current ? repository.get(current.id)! : null) ||
+            ({ id: previous.id || sourceId } as NonNullable<
+              ReturnType<ApplicationRepository['get']>
+            >),
+        };
+      if (
+        previous &&
+        previous.at === data.markChangedAt &&
+        previous.mark !== data.mark
+      )
+        throw new ImportConflict(
+          'Conflicting screening marks at the same timestamp',
+        );
+      if (['SKIP', 'NONE'].includes(data.requestedStage)) {
+        const protectedRecord =
+          current &&
+          (previous?.hasApplicationHistory ||
+            current.applied_at ||
+            !['SAVED', 'PREPARING'].includes(current.stage) ||
+            repository
+              .events(current.id)
+              .some((event) => !['SAVED', 'PREPARING'].includes(event.stage)));
+        const snapshot =
+          current && !protectedRecord && !data.hasApplicationHistory
+            ? {
+                application: current,
+                events: repository.events(current.id),
+                artifacts: repository.artifacts(current.id),
+              }
+            : previous?.snapshot;
+        repository.setMetadata(
+          screeningKey,
+          JSON.stringify({
+            mark: data.requestedStage,
+            at: data.markChangedAt ?? Date.parse(now),
+            id: current?.id || previous?.id,
+            hasApplicationHistory: !!(
+              data.hasApplicationHistory || previous?.hasApplicationHistory
+            ),
+            snapshot,
+          }),
+        );
+        if (current && !protectedRecord && !data.hasApplicationHistory)
+          repository.removeScreened(current.id);
+        return {
+          outcome:
+            current && !protectedRecord && !data.hasApplicationHistory
+              ? ('removed' as const)
+              : ('unchanged' as const),
+          application:
+            (current ? repository.get(current.id)! : null) ||
+            ({ id: previous?.id || sourceId } as NonNullable<
+              ReturnType<ApplicationRepository['get']>
+            >),
+        };
+      }
+      if (!current && previous?.snapshot) {
+        const snapshot = previous.snapshot;
+        const { stage_entered_at, ...saved } = snapshot.application;
+        repository.insert(saved);
+        for (const event of snapshot.events) repository.appendEvent(event);
+        for (const artifact of snapshot.artifacts)
+          repository.addArtifact(artifact);
+        repository.setMetadata(
+          screeningKey,
+          JSON.stringify({
+            mark: data.mark,
+            at: data.markChangedAt,
+            id: saved.id,
+          }),
+        );
+        current = repository.findImportIdentity(data.source, sourceId)[0];
+      }
+      if (data.markChangedAt !== undefined)
+        repository.setMetadata(
+          screeningKey,
+          JSON.stringify({
+            mark: data.mark,
+            at: data.markChangedAt,
+            id: current?.id || previous?.id,
+          }),
+        );
       if (!current) {
         const application = repository.insert({
           id: randomUUID(),
@@ -111,7 +202,7 @@ export class ApplicationService {
           company: data.company,
           location: data.location,
           url: data.url,
-          stage: data.requestedStage,
+          stage: data.requestedStage as 'SAVED' | 'APPLIED',
           applied_at: data.requestedStage === 'APPLIED' ? now : null,
           jd_markdown: data.jdMarkdown?.trim() ? data.jdMarkdown : null,
           jd_saved_at: data.jdMarkdown?.trim() ? now : null,

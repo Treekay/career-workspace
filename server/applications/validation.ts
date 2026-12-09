@@ -76,17 +76,30 @@ export const importApplicationInput = z
     url: fields.url,
     jdMarkdown: z.string().max(500000).nullable().optional(),
     mark: z.enum(['NONE', 'SKIP', 'SAVED', 'APPLIED']).optional(),
-    requestedStage: z.enum(['SAVED', 'APPLIED']),
+    requestedStage: z.enum(['SAVED', 'APPLIED', 'SKIP', 'NONE']),
+    markChangedAt: z.number().finite().nonnegative().optional(),
+    hasApplicationHistory: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     if (
-      (data.mark === 'SKIP' && data.requestedStage !== 'APPLIED') ||
+      (data.mark === 'SKIP' &&
+        !['APPLIED', 'SKIP'].includes(data.requestedStage)) ||
       (data.mark === 'APPLIED' && data.requestedStage !== 'APPLIED')
     )
       ctx.addIssue({
         code: 'custom',
         path: ['mark'],
         message: 'Mark conflicts with an active handoff',
+      });
+    if (
+      ['SKIP', 'NONE'].includes(data.requestedStage) &&
+      (data.mark !== data.requestedStage || data.markChangedAt === undefined)
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['mark'],
+        message:
+          'Screening removals require an explicit matching mark and authoritative timestamp',
       });
     const key = data.canonicalKey?.match(/^(seek|linkedin|other):([^:]+)$/);
     if (

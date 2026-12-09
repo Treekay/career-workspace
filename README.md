@@ -852,3 +852,11 @@ configuration/database and free ports, verifies the frontend API proxy, and chec
 for GUI errors. It does not open browser tabs or modify personal settings. The GUI
 uses one asynchronous reader per output stream and a thread-safe message queue;
 its timer cannot re-enter while opening the browser or processing status updates.
+
+## EasySeek screening reconciliation
+
+Browser imports accept explicit SAVED/APPLIED/SKIP/NONE updates with markChangedAt and an independent hasApplicationHistory flag. Exact source IDs match existing rows; weak canonical keys never merge rows. Newer authoritative screening timestamps supersede older imports; missing entries in partial exports never mean removal. Skip/None physically removes screening-only rows from Track persistence, while a reversible snapshot in workspace_metadata preserves the original ID, notes, metadata, saved events and artifact associations. Re-saving restores that same ID. Applied dates, progressed event history and source application-history flags protect application records. Unknown/ambiguous/archived identities are retained.
+
+The existing append-only event trigger has a narrowly guarded migration allowing only snapshot-backed screening-event removal; real application-stage events remain protected. Artifact files are never deleted. No new tables or columns are introduced.
+
+One-time audit: `npx tsx scripts/reconcile-easyseek.ts <verified-records.json>`; apply: append `--apply`. Input must be the latest verified EasySeek records-key snapshot (`{records:[...]}`), not Saved-only CSV. The command audits every persisted Track identity, reports undated/conflicting/missing statuses and duplicate identities without guessing, and creates an integrity-checked SQLite backup before applying migrations or changes. Private reports/backups remain under ignored data storage. Reruns are idempotent. Deploy the new Workspace server before reloading the updated EasySeek extension.

@@ -10,6 +10,7 @@ import {
 } from 'drizzle-orm';
 import type { openDatabase } from '../db/client.js';
 import {
+  workspaceMetadata,
   applications,
   applicationEvents,
   artifacts,
@@ -88,6 +89,30 @@ export class ApplicationRepository {
       .where(eq(applications.id, id))
       .returning()
       .get();
+  }
+  metadata(key: string) {
+    return this.db
+      .select()
+      .from(workspaceMetadata)
+      .where(eq(workspaceMetadata.key, key))
+      .get()?.value;
+  }
+  setMetadata(key: string, value: string) {
+    this.db
+      .insert(workspaceMetadata)
+      .values({ key, value })
+      .onConflictDoUpdate({ target: workspaceMetadata.key, set: { value } })
+      .run();
+  }
+  // Called only after the service has saved a complete reversible snapshot and
+  // established that no real application history exists, inside one transaction.
+  removeScreened(id: string) {
+    this.db.delete(artifacts).where(eq(artifacts.application_id, id)).run();
+    this.db
+      .delete(applicationEvents)
+      .where(eq(applicationEvents.application_id, id))
+      .run();
+    this.db.delete(applications).where(eq(applications.id, id)).run();
   }
   appendEvent(value: NewEvent) {
     return this.db.insert(applicationEvents).values(value).returning().get();

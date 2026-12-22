@@ -300,15 +300,15 @@ export function Analytics() {
               <span>{data.paths_count} applications</span>
             </div>
             <p className="panel-caption">
-              Exact paths from the first recorded Applied event to the latest
-              stage event. Reopened paths and skipped stages remain intact. Bar
-              length = applications following that complete path.
+              Corrected paths in fixed hiring-stage order. Returning to an
+              earlier stage retracts later selections. Skipped stages are not
+              inferred. Bar length = applications following that path.
             </p>
             <Sankey paths={data.paths} />
             <p className="chart-note">
-              Columns follow event order, not a mandatory hiring sequence.
-              Ribbon widths show recorded counts; paths can end at any node.
-              Revisited stages occupy a later column.
+              Columns are fixed: Applied, Screening, Interview, Offered,
+              Outcome. Rejected and Withdrawn are outcomes. Corrections do not
+              create backward flows; original audit history is preserved.
             </p>
             <Paths data={data} />
             {data.without_applied_event > 0 && (

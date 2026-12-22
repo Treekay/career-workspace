@@ -91,16 +91,14 @@ test('reopening, out-of-order timestamps, duplicate visits, and metadata events 
     report.conversions.map((m) => [m.numerator, m.denominator]),
     [
       [1, 2],
-      [2, 2],
+      [1, 1],
       [2, 2],
     ],
   );
   assert.equal(report.without_applied_event, 1);
   assert.ok(
     report.paths.some(
-      (p) =>
-        p.stages.join('>') ===
-        'APPLIED>INTERVIEW>REJECTED>APPLIED>INTERVIEW>OFFERED',
+      (p) => p.stages.join('>') === 'APPLIED>INTERVIEW>OFFERED',
     ),
   );
   assert.equal(report.paths_count, 2);
@@ -273,4 +271,22 @@ test('analytics endpoint reads all persisted records and leaves database history
     await app.close();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('correcting a stage retracts later selections and keeps raw audit events', () => {
+  const data = fixture([
+    ['APPLIED', 'SCREENING', 'APPLIED'],
+    ['APPLIED', 'INTERVIEW', 'SCREENING'],
+    ['APPLIED', 'REJECTED', 'APPLIED'],
+  ]);
+  const before = JSON.stringify(data);
+  const report = calculateAnalytics(data.applications, data.events, now);
+  assert.deepEqual(
+    report.paths.map((p) => [p.stages.join('>'), p.count]).sort(),
+    [
+      ['APPLIED', 2],
+      ['APPLIED>SCREENING', 1],
+    ].sort(),
+  );
+  assert.equal(JSON.stringify(data), before);
 });

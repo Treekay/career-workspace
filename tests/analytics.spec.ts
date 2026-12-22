@@ -130,3 +130,50 @@ test('analytics error recovery does not display invented metrics', async ({
 test.afterAll(async ({ request }) => {
   for (const id of ids) await request.delete('/api/applications/' + id);
 });
+
+test('funnel columns stay fixed and corrected selections do not create backward flows', async ({
+  page,
+  request,
+}) => {
+  const response = await request.post('/api/applications', {
+    data: {
+      source: 'other',
+      title: 'Correction fixture',
+      company: 'Correction example',
+      stage: 'APPLIED',
+    },
+  });
+  const row = await response.json();
+  for (const stage of ['SCREENING', 'APPLIED'])
+    expect(
+      (
+        await request.post('/api/applications/' + row.id + '/stage', {
+          data: { stage },
+        })
+      ).ok(),
+    ).toBeTruthy();
+  await page.goto('/analytics');
+  await expect(page.locator('.sankey-step')).toHaveText([
+    'Applied',
+    'Screening',
+    'Interview',
+    'Offered',
+    'Outcome',
+  ]);
+  await expect(
+    page.getByLabel('Recorded path: Applied', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel('Recorded path: Applied → Screening → Applied', {
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  const events = await (
+    await request.get('/api/applications/' + row.id + '/events')
+  ).json();
+  expect(events.map((event: { stage: string }) => event.stage)).toEqual([
+    'APPLIED',
+    'SCREENING',
+    'APPLIED',
+  ]);
+});

@@ -22,10 +22,21 @@ interface Edge {
 }
 export function Sankey({ paths }: { paths: AnalyticsReport['paths'] }) {
   if (!paths.length) return null;
+  const columns: Record<ApplicationStage, number> = {
+    SAVED: 0,
+    PREPARING: 0,
+    APPLIED: 0,
+    SCREENING: 1,
+    INTERVIEW: 2,
+    OFFERED: 3,
+    REJECTED: 4,
+    WITHDRAWN: 4,
+  };
   const nodes = new Map<string, Node>();
   const edges = new Map<string, Edge>();
   for (const path of paths) {
-    path.stages.forEach((stage, step) => {
+    path.stages.forEach((stage, index) => {
+      const step = columns[stage];
       const key = step + ':' + stage;
       const node = nodes.get(key) || {
         key,
@@ -40,8 +51,10 @@ export function Sankey({ paths }: { paths: AnalyticsReport['paths'] }) {
       };
       node.count += path.count;
       nodes.set(key, node);
-      if (step > 0) {
-        const from = nodes.get(step - 1 + ':' + path.stages[step - 1])!;
+      if (index > 0) {
+        const from = nodes.get(
+          columns[path.stages[index - 1]] + ':' + path.stages[index - 1],
+        )!;
         const edgeKey = from.key + '>' + key;
         const edge = edges.get(edgeKey) || {
           key: edgeKey,
@@ -54,7 +67,7 @@ export function Sankey({ paths }: { paths: AnalyticsReport['paths'] }) {
       }
     });
   }
-  const depth = Math.max(...[...nodes.values()].map((n) => n.step));
+  const depth = 4;
   const width = Math.max(680, (depth + 1) * 180);
   const total = paths.reduce((sum, p) => sum + p.count, 0);
   const scale = Math.min(28, 220 / total);
@@ -123,7 +136,7 @@ export function Sankey({ paths }: { paths: AnalyticsReport['paths'] }) {
             y="19"
             className="sankey-step"
           >
-            {step === 0 ? 'First Applied' : 'Next stage ' + step}
+            {['Applied', 'Screening', 'Interview', 'Offered', 'Outcome'][step]}
           </text>
         ))}
         {links.map((edge) => (

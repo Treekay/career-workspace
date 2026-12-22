@@ -71,7 +71,17 @@ export function calculateAnalytics(
     history.push(event);
     byId.set(event.application_id, history);
   }
-  const histories = applications.map((a) => byId.get(a.id) || []);
+  // Corrections retract later selections; the audit log remains unchanged.
+  const histories = applications.map((a) => {
+    const path: AnalyticsEvent[] = [];
+    for (const event of byId.get(a.id) || []) {
+      const rank = progression[event.stage] ?? 6;
+      while (path.length && (progression[path.at(-1)!.stage] ?? 6) >= rank)
+        path.pop();
+      path.push(event);
+    }
+    return path;
+  });
   const conversion = (
     from: ApplicationStage,
     to: ApplicationStage,
